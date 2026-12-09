@@ -25,10 +25,15 @@ import com.datastax.astra.internal.utils.Assert;
 import lombok.Setter;
 import lombok.experimental.Accessors;
 
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 
 /**
@@ -153,6 +158,62 @@ public class HttpClientOptions implements Cloneable {
      * Custom HTTP client instance.
      */
     HttpClient httpClient;
+
+    /**
+     * Clients built from these options, keyed by the settings fixed at build time (version, redirect,
+     * proxy, connect timeout, executor). The map is shared by reference with clones, so
+     * Database, Collection and Table derived from the same options reuse a single {@link HttpClient}.
+     */
+    private final Map<List<Object>, HttpClient> sharedClients = new ConcurrentHashMap<>();
+
+    /**
+     * Return the shared {@link HttpClient} matching these options, creating it on first use.
+     * A user-provided {@link #getHttpClient()} always takes precedence.
+     *
+     * @param connectTimeoutMillis
+     *      connect timeout applied when the client is built
+     * @return
+     *      the shared http client
+     */
+    public HttpClient getOrCreateHttpClient(long connectTimeoutMillis) {
+        return getOrCreateHttpClient(this, connectTimeoutMillis);
+    }
+
+    /**
+     * Return the shared {@link HttpClient} for the settings of {@code effective}, cached in this instance.
+     * Used when a call overrides the http options: the override is resolved against the cache of the
+     * original options so that no new client is built per request.
+     *
+     * @param effective
+     *      options providing the client settings
+     * @param connectTimeoutMillis
+     *      connect timeout applied when the client is built
+     * @return
+     *      the shared http client
+     */
+    public HttpClient getOrCreateHttpClient(HttpClientOptions effective, long connectTimeoutMillis) {
+        if (effective.httpClient != null) {
+            return effective.httpClient;
+        }
+        List<Object> key = Arrays.asList(effective.httpVersion, effective.httpRedirect,
+                effective.httpProxy != null ? effective.httpProxy.getHostname() : null,
+                effective.httpProxy != null ? effective.httpProxy.getPort() : null,
+                connectTimeoutMillis, effective.httpExecutor);
+        return sharedClients.computeIfAbsent(key, k -> {
+            HttpClient.Builder builder = HttpClient.newBuilder()
+                    .version(effective.httpVersion)
+                    .followRedirects(effective.httpRedirect)
+                    .connectTimeout(Duration.ofMillis(connectTimeoutMillis));
+            if (effective.httpProxy != null) {
+                builder.proxy(ProxySelector.of(new InetSocketAddress(
+                        effective.httpProxy.getHostname(), effective.httpProxy.getPort())));
+            }
+            if (effective.httpExecutor != null) {
+                builder.executor(effective.httpExecutor);
+            }
+            return builder.build();
+        });
+    }
 
     /**
      * Gets httpVersion

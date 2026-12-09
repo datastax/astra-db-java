@@ -95,6 +95,26 @@ class DataApiOptionsTest {
     }
 
     @Test
+    void shouldShareHttpClientAcrossClonesAndOverrides() {
+        HttpClientOptions httpOptions = new HttpClientOptions();
+        HttpClient first = httpOptions.getOrCreateHttpClient(5000);
+
+        // Same options, same connect timeout -> same client
+        assertThat(httpOptions.getOrCreateHttpClient(5000)).isSameAs(first);
+        // Clones (Database/Collection/Table derive their options through clone()) share the client
+        assertThat(httpOptions.clone().getOrCreateHttpClient(5000)).isSameAs(first);
+        // Override resolved against the original cache, identical settings -> same client
+        assertThat(httpOptions.getOrCreateHttpClient(new HttpClientOptions(), 5000)).isSameAs(first);
+        // A different build-time setting gets its own (cached) client
+        HttpClient other = httpOptions.getOrCreateHttpClient(1000);
+        assertThat(other).isNotSameAs(first);
+        assertThat(httpOptions.clone().getOrCreateHttpClient(1000)).isSameAs(other);
+        // A user-provided client always wins
+        HttpClient custom = HttpClient.newBuilder().build();
+        assertThat(new HttpClientOptions().httpClient(custom).getOrCreateHttpClient(5000)).isSameAs(custom);
+    }
+
+    @Test
     void shouldInitializeInsertManyOptions() {
         assertThat(new CollectionInsertManyOptions().chunkSize(10)).isNotNull();
         assertThat(new CollectionInsertManyOptions().
