@@ -33,13 +33,10 @@ import com.evanlennick.retry4j.config.RetryConfigBuilder;
 import lombok.extern.slf4j.Slf4j;
 
 import java.net.HttpURLConnection;
-import java.net.InetSocketAddress;
-import java.net.ProxySelector;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
@@ -97,25 +94,25 @@ public class RetryHttpClient {
      *
      */
     public RetryHttpClient(HttpClientOptions httpClientOptions, TimeoutOptions timeoutOptions) {
+        this(httpClientOptions, timeoutOptions, httpClientOptions);
+    }
+
+    /**
+     * Initialize the instance, resolving the underlying {@link HttpClient} from the cache of
+     * {@code cacheOwner} so that overriding options do not trigger a new client per request.
+     *
+     * @param httpClientOptions
+     *      http client options
+     * @param timeoutOptions
+     *     timeout options
+     * @param cacheOwner
+     *      options holding the shared client cache
+     */
+    public RetryHttpClient(HttpClientOptions httpClientOptions, TimeoutOptions timeoutOptions,
+                           HttpClientOptions cacheOwner) {
         this.httpClientOptions = httpClientOptions;
         this.timeoutOptions    = timeoutOptions;
-        if (httpClientOptions.getHttpClient() != null) {
-            httpClient = httpClientOptions.getHttpClient();
-        } else {
-            HttpClient.Builder httpClientBuilder = HttpClient.newBuilder();
-            httpClientBuilder.version(httpClientOptions.getHttpVersion());
-            httpClientBuilder.followRedirects(httpClientOptions.getHttpRedirect());
-            httpClientBuilder.connectTimeout(Duration.ofMillis(timeoutOptions.getConnectTimeoutMillis()));
-            if (httpClientOptions.getHttpProxy() != null) {
-                httpClientBuilder.proxy(ProxySelector.of(new InetSocketAddress(
-                        httpClientOptions.getHttpProxy().getHostname(),
-                        httpClientOptions.getHttpProxy().getPort())));
-            }
-            if (httpClientOptions.getHttpExecutor() != null) {
-                httpClientBuilder.executor(httpClientOptions.getHttpExecutor());
-            }
-            httpClient = httpClientBuilder.build();
-        }
+        httpClient = cacheOwner.getOrCreateHttpClient(httpClientOptions, timeoutOptions.getConnectTimeoutMillis());
 
         retryConfig = new RetryConfigBuilder()
                 .retryOnAnyException()

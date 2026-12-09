@@ -51,7 +51,6 @@ import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 
 import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -131,11 +130,9 @@ public class AstraDBAdmin {
                     dataAPIClientOptions.getAstraEnvironment());
         }
 
-        // Local Agent for Resume
-        HttpClient.Builder httpClientBuilder = HttpClient.newBuilder();
-        httpClientBuilder.version(dataAPIClientOptions.getHttpClientOptions().getHttpVersion());
-        httpClientBuilder.connectTimeout(Duration.ofMillis(dataAPIClientOptions.getTimeoutOptions().getConnectTimeoutMillis()));
-        this.httpClient = httpClientBuilder.build();
+        // Local Agent for Resume (shared with the Data API clients built from the same options)
+        this.httpClient = dataAPIClientOptions.getHttpClientOptions()
+                .getOrCreateHttpClient(dataAPIClientOptions.getTimeoutOptions().getConnectTimeoutMillis());
     }
 
     // --------------------

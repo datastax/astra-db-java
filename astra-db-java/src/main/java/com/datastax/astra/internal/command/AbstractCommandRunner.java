@@ -215,7 +215,8 @@ public abstract class AbstractCommandRunner<OPTIONS extends BaseOptions<?>> impl
                 // overTimeoutOptions used only for connection timeout
                 requestHttpClient = new RetryHttpClient(
                         overHttpClientOptions != null ? overHttpClientOptions : options.getHttpClientOptions(),
-                        overTimeoutOptions != null ? overTimeoutOptions : options.getTimeoutOptions());
+                        overTimeoutOptions != null ? overTimeoutOptions : options.getTimeoutOptions(),
+                        options.getHttpClientOptions());
             }
 
             // =======================
